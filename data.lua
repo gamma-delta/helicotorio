@@ -1,21 +1,10 @@
+require "prototypes/internals"
+
 local api = require "__pk-helicotorio__/api"
 
--- Represent SU as volume, and speed as temperature
---
--- What are the (physical) units of SU?
--- 1SU * 1RPM = 1kJ
--- ?? * speed = Force*Distance
--- ?? * (distance/time) = force*distance
--- ?? / time = force
--- ?? / time = mass * acceleration
--- ?? / time = mass * (distance/time^2)
--- ?? = mass * distance/time
--- ?? = mass * speed = MOMENTUM
--- unfortunately there is not a good short name for a unit of
--- momentum (it's the "newton-second") so I suppose "SU" is fine.
-
-function rotation_ani(horizontal, still)
-  local path = "__pk-helicotorio__/graphics/shaft-"
+local function shaft_ani(horizontal, still)
+  -- on horizontal, "spinning down" is clockwise
+  local path = "__pk-helicotorio__/graphics/shafts/shaft-"
     .. (horizontal and "horizontal" or "vertical")
   return util.sprite_load(path, {
     frame_count = still and 8 or 1,
@@ -23,52 +12,113 @@ function rotation_ani(horizontal, still)
     scale = 0.5,
   })
 end
+local shaft_sdo = {
+  north = -1,
+}
+
+local function shaft_covers()
+  local out = {}
+  for _,dirstr in ipairs{"north", "south", "east", "west"} do
+    local shift = {0, 0}
+    if dirstr == "north" then
+      shift = {-0.375, math.sqrt(2)/4}
+    elseif dirstr == "south" then
+      shift = {0.375, -math.sqrt(2)/4}
+    end
+    local sprite = {
+      filename = "__pk-helicotorio__/graphics/shafts/brace-" .. dirstr .. ".png",
+      width = 64,
+      height = 64,
+      scale = 0.5,
+      shift = shift
+    }
+    out[dirstr] = sprite
+  end
+
+  return out
+end
+
+local function script_effect(name)
+  return {
+    type = "direct",
+    action_delivery = {
+      type = "instant",
+      source_effects = {
+        type = "script",
+        effect_id = name
+      }
+    }
+  }
+end
 
 data:extend{
   {
-    type = "fluid",
-    name = "pk-rotation-fluid",
-    default_temperature = 0,
-    max_temperature = 2048,
-    heat_capacity = "1kJ",
-    -- Gas animation is a lot more flexible than the fluid animation
-    gas_temperature = -1,
-
-    icon = "__base__/graphics/icons/arrows/signal-clockwise-circle-arrow.png",
-    base_color = {0.8, 0.75, 0.2, 1.0},
-    flow_color = {0.8, 0.75, 0.2, 1.0},
-    auto_barrel = false,
-  },
-  {
-    type = "recipe-category",
-    name = "pk-rotation-internal",
-  },
-  {
-    type = "recipe",
-    name = "pk-waste-time",
-    icon = "__base__/graphics/icons/signal/signal-trash-bin.png",
-    ingredients = {},
-    results = {},
-    category = "pk-rotation-internal",
-    hidden = true,
-  },
-
-  api.make_shaft("1kW", {"north", "south"}, {
-    name = "pk-shaft-1",
+    type = "assembling-machine",
+    name = "pk-shaft",
     icon = "__base__/graphics/icons/arrows/signal-left-right-arrow.png",
+    flags = {"placeable-player", "player-creation"},
+    selection_box = {{-0.5, -0.5}, {0.5, 0.5}},
+    -- it is established that you can't walk through pipes i guess
+    collision_box = {{-0.49, -0.49}, {0.49, 0.49}},
+    crafting_categories = {"pk-shafts"},
+    fixed_recipe = "pk-make-rotation",
+    source_inventory_size = 0,
+    result_inventory_size = 0,
+    show_recipe_icon = false,
+    show_recipe_icon_on_map = false,
+
+    energy_usage = "1kW",
+    energy_source = {
+      type = "fluid",
+      burns_fluid = true,
+      scale_fluid_usage = true,
+      effectivity = 0.9,
+      render_no_power_icon = false,
+      fluid_box = {
+        volume = 1,
+        always_draw_covers = false,
+        filter = "pk-rotation",
+        production_type = "input",
+        pipe_covers = shaft_covers(),
+        secondary_draw_orders = shaft_sdo,
+        pipe_connections = {{
+          connection_category = "pk-rotation",
+          position = {0, 0},
+          direction = defines.direction.north,
+          flow_direction = "input",
+        }},
+      }
+    },
+    crafting_speed = 1,
+    fluid_boxes = {{
+      volume = 1,
+      -- hide_connection_info = true,
+      production_type = "output",
+      pipe_covers = shaft_covers(),
+      secondary_draw_orders = shaft_sdo,
+      pipe_connections = {{
+        connection_category = "pk-rotation",
+        position = {0, 0},
+        direction = defines.direction.south,
+        flow_direction = "output",
+      }},
+    }},
+
     graphics_set = {
       animation = {
-        north = rotation_ani(false, false),
-        south = rotation_ani(false, false),
-        west = rotation_ani(true, false),
-        east = rotation_ani(true, false),
+        north = shaft_ani(false, true),
+        south = shaft_ani(false, true),
+        west = shaft_ani(true, true),
+        east = shaft_ani(true, true),
       },
-      idle_animation = {
-        north = rotation_ani(false, true),
-        south = rotation_ani(false, true),
-        west = rotation_ani(true, true),
-        east = rotation_ani(true, true),
-      },
+      working_visualisations = {
+        {
+          north_animation = shaft_ani(false, false),
+          south_animation = shaft_ani(false, false),
+          west_animation = shaft_ani(true, false),
+          east_animation = shaft_ani(true, false),
+        },
+      }
     }
-  })
+  },
 }
